@@ -24,7 +24,7 @@ cask "hyper-chamber" do
     run "/usr/bin/sw_vers",
         args:        ["-productVersion"],
         env:         { "SYSTEM_VERSION_COMPAT" => "0" },
-        stdout_path: "{{temp}}/macos-version"
+        stdout_path: "hyper-chamber-macos-version"
     run "/usr/bin/awk",
         args:       ["-F.", <<~AWK],
           NF >= 2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && ($1 > 13 || ($1 == 13 && $2 >= 5)) { supported = 1 }
@@ -35,7 +35,8 @@ cask "hyper-chamber" do
             }
           }
         AWK
-        stdin_path: "{{temp}}/macos-version"
+        stdin_path: "hyper-chamber-macos-version"
+    remove "hyper-chamber-macos-version"
   end
 
   caveats <<~EOS
