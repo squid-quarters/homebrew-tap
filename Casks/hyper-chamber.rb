@@ -20,6 +20,25 @@ cask "hyper-chamber" do
 
   app "Hyper Chamber.app"
 
+  preflight_steps do
+    run "/usr/bin/sw_vers",
+        args:        ["-productVersion"],
+        env:         { "SYSTEM_VERSION_COMPAT" => "0" },
+        stdout_path: "hyper-chamber-macos-version"
+    run "/usr/bin/awk",
+        args:       ["-F.", <<~AWK],
+          NF >= 2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && ($1 > 13 || ($1 == 13 && $2 >= 5)) { supported = 1 }
+          END {
+            if (!supported) {
+              print "Hyper Chamber requires macOS 13.5 or later." > "/dev/stderr"
+              exit 1
+            }
+          }
+        AWK
+        stdin_path: "hyper-chamber-macos-version"
+    remove "hyper-chamber-macos-version"
+  end
+
   caveats <<~EOS
     Hyper Chamber requires macOS 13.5 or later.
     This app is ad-hoc signed and has not been notarized by Apple.

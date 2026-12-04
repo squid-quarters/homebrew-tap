@@ -60,6 +60,7 @@ mkdir -p "$app_dir"
 
 brew install --cask --appdir="$app_dir" "$beta_cask"
 [[ -d "$app_dir/Hyper Chamber.app" ]]
+[[ $(plutil -extract LSMinimumSystemVersion raw -o - "$app_dir/Hyper Chamber.app/Contents/Info.plist") == 13.5 ]]
 [[ ! -e $data_dir ]]
 mkdir -p "$data_dir/library"
 printf '%s\n' "$smoke_dir" > "$data_dir/.tap-smoke-owned"
@@ -85,15 +86,34 @@ printf 'Settings and library survived beta removal.\n'
 brew install --cask --appdir="$app_dir" "$stable_cask"
 bundle="$app_dir/Hyper Chamber.app"
 actual_version=$(plutil -extract CFBundleShortVersionString raw -o - "$bundle/Contents/Info.plist")
+actual_minimum=$(plutil -extract LSMinimumSystemVersion raw -o - "$bundle/Contents/Info.plist")
 actual_identifier=$(plutil -extract CFBundleIdentifier raw -o - "$bundle/Contents/Info.plist")
 [[ $actual_version == 1.0.0 ]]
+[[ $actual_minimum == 13.5 ]]
 [[ $actual_identifier == com.squidquarters.hyperchamber ]]
 [[ $(lipo -archs "$bundle/Contents/MacOS/hyper-chamber-desktop") == "$HYPER_CHAMBER_SMOKE_ARCH" ]]
 codesign --verify --deep --strict "$bundle"
 xattr -p com.apple.quarantine "$bundle" >/dev/null
 assert_data_preserved
 
+# The installed runtime uses a separate owned scratch library. Leave the
+# uninstall-preservation sentinel above untouched so both properties are tested.
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+installed_node="$bundle/Contents/Resources/resources/node"
+scratch="$smoke_dir/runtime-recovery"
+node_arch="$HYPER_CHAMBER_SMOKE_ARCH"
+if [[ "$node_arch" == x86_64 ]]; then node_arch=x64; fi
+"$installed_node" "$script_dir/smoke-installed.mjs" "$bundle" "$scratch" "$node_arch"
+if "$installed_node" "$script_dir/smoke-installed.mjs" "$bundle" "$scratch" "$node_arch" >"$smoke_dir/refusal.log" 2>&1; then
+  printf 'The installed smoke unexpectedly accepted an existing library.\n' >&2
+  exit 1
+fi
+grep -q EEXIST "$smoke_dir/refusal.log"
+assert_data_preserved
+
+cp -R "$scratch/library" "$smoke_dir/library-before-removal"
 brew uninstall --cask "$stable_cask"
 [[ ! -e $bundle ]]
 assert_data_preserved
+diff -qr "$smoke_dir/library-before-removal" "$scratch/library"
 printf 'Stable 1.0.0 installed, verified and removed; settings and library survived.\n'
